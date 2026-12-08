@@ -643,8 +643,8 @@
     $('#ruri').textContent = REDIR; $('#spid').value = localStorage.sp_id || ''; $('#amtok').value = localStorage.am_t || '';
 
     /* ---------- lyrics ---------- */
-    function parseLRC(t) { const o = []; for (const l of t.split('\n')) { const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)/); if (m && m[3].trim()) o.push({ t: +m[1] * 60 + +m[2], s: m[3].trim() }) } return o }
-    function build(lines, dur) { const w = []; lines.forEach((l, i) => { const end = lines[i + 1] ? lines[i + 1].t : l.t + 5, ws = l.s.split(/\s+/), tot = ws.reduce((a, x) => a + x.length + 2, 0), span = Math.min(end - l.t, ws.length * .75 + .5); let t = l.t; ws.forEach(x => { w.push({ t, w: x }); t += span * (x.length + 2) / tot }) }); return w }
+    function parseLRC(t) { const o = []; for (const l of t.split('\n')) { const tags = [...l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)], txt = l.replace(/\[\d+:\d+(?:\.\d+)?\]/g, '').trim(); if (tags.length && txt) tags.forEach(m => o.push({ t: +m[1] * 60 + +m[2], s: txt })) } return o.sort((a, b) => a.t - b.t) }
+    function build(lines, dur) { const w = []; lines.forEach((l, i) => { const end = lines[i + 1] ? lines[i + 1].t : (dur || l.t + 5), ws = l.s.split(/\s+/), tot = ws.reduce((a, x) => a + x.length + 1.5, 0), span = Math.max(.25, Math.min((end - l.t) * .9, ws.length * .55 + .35)); let t = l.t; ws.forEach(x => { w.push({ t, w: x }); t += span * (x.length + 1.5) / tot }) }); return w }
     async function getLyrics(t) {
       const q = new URLSearchParams({ track_name: t.title, artist_name: t.artist, album_name: t.album || '', duration: Math.round(t.dur || 0) });
       let r = await fetch('https://lrclib.net/api/get?' + q);
@@ -832,6 +832,7 @@
     const sp = async (p, m = 'GET') => fetch('https://api.spotify.com/v1' + p, { method: m, headers: { Authorization: 'Bearer ' + await spTok() } });
     async function spPoll() {
       try {
+        const reqT = performance.now();
         let r = await sp('/me/player');
         if (r.status === 403) r = await sp('/me/player/currently-playing');
         if (r.status === 204) { S.playing = false; if (!S.tr) $('#artist').textContent = 'No active playback — play a song in Spotify'; return }
@@ -839,7 +840,8 @@
         if (!r.ok) { S.playing = false; let em = ''; try { em = (await r.json()).error.message } catch (x) {} if (!S.tr) $('#artist').textContent = r.status === 403 ? 'Spotify 403: ' + (em || 'requires Premium or User Management email') : 'Spotify error ' + r.status + (em ? ' — ' + em : ''); return }
         const j = await r.json(); if (!j.item) return;
         if (j.is_playing && !S.playing) fetch('/__wake').catch(() => {});
-        setPos(j.progress_ms / 1000, j.is_playing);
+        const rtt = (performance.now() - reqT) / 2000, p = j.progress_ms / 1000 + (j.is_playing ? rtt : 0);
+        if (j.is_playing !== S.playing || Math.abs(nowT() - p) > .35 || !S.tr || S.tr.id !== j.item.id) setPos(p, j.is_playing);
         if (!S.tr || S.tr.id !== j.item.id) load({ id: j.item.id, title: j.item.name, artist: j.item.artists[0].name, album: j.item.album.name, dur: j.item.duration_ms / 1000, art: j.item.album.images[0].url })
       } catch (e) { if (!S.tr) $('#artist').textContent = 'Spotify error: ' + (e.message || e) }
     }
