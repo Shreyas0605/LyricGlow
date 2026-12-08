@@ -743,12 +743,15 @@
       for (let k = 0; k < N; k++) {
         const u = k / (N - 1), f = u * u, s0 = head - dir * len * (1 - k / N), s1 = head - dir * len * (1 - (k + 1) / N);
         const a = ptAt(s0, W, H), c = ptAt(s1, W, H), m0 = ((s0 % P) + P) % P, m1 = ((s1 % P) + P) % P;
-        cx.lineWidth = (.6 + 3.8 * f) * sc;
-        cx.strokeStyle = `rgba(${r},${g},${b},${(.9 * f * al).toFixed(3)})`;
+        cx.lineWidth = (.8 + 16 * f) * sc;
+        cx.strokeStyle = `rgba(${r},${g},${b},${(.24 * f * al).toFixed(3)})`;
         cx.beginPath(); cx.moveTo(a[0], a[1]);
         for (const cr of corners) if ((dir > 0 && m0 < cr && m1 > cr) || (dir < 0 && m1 < cr && m0 > cr)) { const cp = ptAt(cr, W, H); cx.lineTo(cp[0], cp[1]) }
         if (dir > 0 ? m0 > m1 : m1 > m0) cx.lineTo(0, 0);
-        cx.lineTo(c[0], c[1]); cx.stroke()
+        cx.lineTo(c[0], c[1]); cx.stroke();
+        cx.lineWidth = (.8 + 8.5 * f) * sc;
+        cx.strokeStyle = `rgba(${r},${g},${b},${(.92 * f * al).toFixed(3)})`;
+        cx.stroke()
       }
       cx.restore()
     }
@@ -773,7 +776,7 @@
       document.body.classList.toggle('lyr', S.playing && S.words.length > 0);
       document.body.classList.toggle('has-tr', !!S.tr);
       S.pulse *= .92; eVel += (.35 - eVel) * .06; eOff = (eOff - dt * eVel) % EP;
-      const lit = EP * (.28 + .34 * S.pulse), al = .48 + .52 * S.pulse;
+      const lit = EP * (.45 + .42 * S.pulse), al = .55 + .45 * S.pulse;
       fx(eOff, lit, al);
       uiTick(t);
       requestAnimationFrame(tick)
