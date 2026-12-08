@@ -7,6 +7,7 @@ let win = null;
 http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/__wake') { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); if (!win.isFullScreen()) win.setFullScreen(true); win.setAlwaysOnTop(true, 'screen-saver'); win.moveTop(); win.focus(); setTimeout(() => { if (win && !win.isDestroyed()) win.setAlwaysOnTop(false); }, 300); } res.writeHead(204); return res.end(); }
+  if (p === '/__min') { if (win && !win.isDestroyed()) { if (win.isFullScreen()) win.setFullScreen(false); win.minimize(); } res.writeHead(204); return res.end(); }
   if (p === '/' || p === '') p = '/index.html';
   const f = path.join(ROOT, path.normalize(p));
   if (!f.startsWith(ROOT)) { res.writeHead(403); return res.end(); }

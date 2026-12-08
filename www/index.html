@@ -571,7 +571,9 @@
 </head>
 
 <body>
-  <div id="bg"><i class="b1"></i><div class="b2w"><i class="b2"></i><i class="b2 b2m"></i><canvas id="mc"></canvas></div></div>
+  <div id="bg"><i class="b1"></i>
+    <div class="b2w"><i class="b2"></i><i class="b2 b2m"></i><canvas id="mc"></canvas></div>
+  </div>
   <div id="shade"></div>
   <div id="fx-wrap"></div>
   <canvas id="fx"></canvas>
@@ -633,7 +635,10 @@
     <div class="box">
       <div class="mhead">
         <img class="mlogo" src="assets/icon.svg" alt="LyricGlow" onerror="this.style.display='none'">
-        <div><h2>LyricGlow</h2><p>Music Visualizer &amp; Live Lyrics</p></div>
+        <div>
+          <h2>LyricGlow</h2>
+          <p>Music Visualizer &amp; Live Lyrics</p>
+        </div>
         <button id="bclose" title="Close (Esc / M)" aria-label="Close">×</button>
       </div>
       <p id="msg"></p>
@@ -702,7 +707,7 @@
           root.setProperty('--cg1', `rgba(${r},${gr},${b},.28)`);
           root.setProperty('--cg2', `rgba(${Math.round(r * .55)},${Math.round(gr * .55)},${Math.round(b * .55)},.42)`);
           if (LOW && setMeltTex(im)) $('#bg').classList.add('gl');
-        } catch (e) {}
+        } catch (e) { }
       };
       $('#bg').classList.remove('gl');
       im.src = url
@@ -910,9 +915,9 @@
         if (r.status === 403) r = await sp('/me/player/currently-playing');
         if (r.status === 204) { S.playing = false; if (!S.tr) $('#artist').textContent = 'No active playback — play a song in Spotify'; return }
         if (r.status === 401) { S.playing = false; localStorage.removeItem('sp_t'); $('#artist').textContent = 'Spotify session expired — press M to reconnect'; return }
-        if (!r.ok) { S.playing = false; let em = ''; try { em = (await r.json()).error.message } catch (x) {} if (!S.tr) $('#artist').textContent = r.status === 403 ? 'Spotify 403: ' + (em || 'requires Premium or User Management email') : 'Spotify error ' + r.status + (em ? ' — ' + em : ''); return }
+        if (!r.ok) { S.playing = false; let em = ''; try { em = (await r.json()).error.message } catch (x) { } if (!S.tr) $('#artist').textContent = r.status === 403 ? 'Spotify 403: ' + (em || 'requires Premium or User Management email') : 'Spotify error ' + r.status + (em ? ' — ' + em : ''); return }
         const j = await r.json(); if (!j.item) return;
-        if (j.is_playing && !S.playing) fetch('/__wake').catch(() => {});
+        if (j.is_playing && !S.playing) fetch('/__wake').catch(() => { });
         const rtt = (performance.now() - reqT) / 2000, p = j.progress_ms / 1000 + (j.is_playing ? rtt : 0);
         if (j.is_playing !== S.playing || Math.abs(nowT() - p) > .35 || !S.tr || S.tr.id !== j.item.id) setPos(p, j.is_playing);
         if (!S.tr || S.tr.id !== j.item.id) load({ id: j.item.id, title: j.item.name, artist: j.item.artists[0].name, album: j.item.album.name, dur: j.item.duration_ms / 1000, art: j.item.album.images[0].url })
@@ -1006,6 +1011,7 @@
     $('#sk').addEventListener('click', e => { const r = e.currentTarget.getBoundingClientRect(); if (S.tr && S.tr.dur && S.ctl && S.ctl.seek) S.ctl.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * S.tr.dur) });
     /* controls are hidden: they appear on hover (bottom-centre zone), on a key press, or on a tap, then fade */
     let hid; const peek = (ms = 3500) => { $('#ctl').classList.add('show'); clearTimeout(hid); if (ms) hid = setTimeout(() => $('#ctl').classList.remove('show'), ms) };
+    addEventListener('dblclick', e => { if (!e.target.closest('#ctl,#menu')) fetch('/__min').catch(() => {}) });
     addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.target.closest('#ctl,#menu,#hot')) return; $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : peek() });
     document.addEventListener('backbutton', e => { e.preventDefault(); menu() });
     addEventListener('keydown', e => {
