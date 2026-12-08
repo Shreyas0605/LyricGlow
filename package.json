@@ -1,0 +1,6 @@
+{
+  "name": "lyricglow", "version": "1.0.0", "main": "main.js",
+  "scripts": { "start": "electron .", "dist:win": "electron-builder --win nsis", "serve": "npx http-server www -a 127.0.0.1 -p 5173" },
+  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.0.0" },
+  "build": { "appId": "com.lyricglow.app", "productName": "LyricGlow", "files": ["main.js", "www/**"], "win": { "icon": "www/assets/icon.png" } }
+}

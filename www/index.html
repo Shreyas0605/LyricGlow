@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>LyricGlow</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: Inter, "Segoe UI", Roboto, system-ui, sans-serif;
+      overflow: hidden
+    }
+
+    #bg {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: #050505
+    }
+
+    #bg i {
+      position: absolute;
+      background: var(--a) center/cover;
+      transition: opacity 1s
+    }
+
+    #bg .b1 {
+      inset: -30%;
+      filter: blur(90px) saturate(2.2) brightness(.95);
+      animation: d1 22s ease-in-out infinite alternate
+    }
+
+    #bg .b2w {
+      position: absolute;
+      inset: 0;
+      -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 34%, rgba(0, 0, 0, .58) 62%, transparent 96%);
+      mask-image: radial-gradient(circle closest-side at 50% 50%, #000 34%, rgba(0, 0, 0, .58) 62%, transparent 96%);
+      animation: d2 30s ease-in-out infinite alternate
+    }
+
+    #bg .b2 {
+      inset: 0;
+      background-position: center center;
+      background-size: contain;
+      background-repeat: no-repeat;
+      filter: blur(5px) saturate(1.45);
+      opacity: .85
+    }
+
+    #bg .b2m {
+      filter: blur(3px) saturate(1.5) url(#melt);
+      opacity: .95
+    }
+
+    @keyframes d1 {
+      to {
+        transform: rotate(14deg) scale(1.15) translateX(4%)
+      }
+    }
+
+    @keyframes d2 {
+      to {
+        transform: scale(1.03)
+      }
+    }
+
+    #shade {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(0, 0, 0, .15), rgba(10, 12, 20, .55) 80%)
+    }
+
+    #edge {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3
+    }
+
+    #fx {
+      position: fixed;
+      inset: 0;
+      pointer-events: none
+    }
+
+    #clock {
+      position: fixed;
+      top: 4.5vh;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-family: Inter, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif;
+      pointer-events: none;
+      z-index: 2
+    }
+
+    #clock b {
+      display: block;
+      font-weight: 400;
+      font-size: 12vmin;
+      line-height: 1.02;
+      letter-spacing: -.01em;
+      color: rgba(255, 255, 255, .95);
+      text-shadow: 0 .3vmin 2vmin rgba(0, 0, 0, .22)
+    }
+
+    #clock small {
+      display: block;
+      font-weight: 400;
+      font-size: 2.5vmin;
+      letter-spacing: .005em;
+      color: rgba(255, 255, 255, .92);
+      margin-top: .7vmin;
+      text-shadow: 0 .2vmin 1.2vmin rgba(0, 0, 0, .22)
+    }
+
+    #stage {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 55%;
+      height: 0;
+      display: none
+    }
+
+    .lyr #stage {
+      display: block
+    }
+
+    .w {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      white-space: nowrap;
+      font-weight: 900;
+      letter-spacing: -.03em;
+      font-size: 12vmin;
+      text-shadow: 0 0 .3em rgba(255, 255, 255, .6);
+      will-change: transform, filter, opacity;
+      pointer-events: none
+    }
+
+    #card {
+      position: fixed;
+      left: 50%;
+      top: 56%;
+      width: min(46vmin, 74vw);
+      transform: translate(-50%, -50%);
+      text-align: center;
+      transition: opacity .6s, transform .6s
+    }
+
+    .lyr #card {
+      opacity: 0;
+      transform: translate(-50%, -44%) scale(.92);
+      pointer-events: none
+    }
+
+    #art {
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border-radius: 2.2vmin;
+      box-shadow: 0 3vmin 8vmin rgba(0, 0, 0, .55)
+    }
+
+    #ttl {
+      margin-top: 2.5vmin;
+      font-size: 3vmin;
+      font-weight: 700
+    }
+
+    #artist {
+      font-size: 2.3vmin;
+      opacity: .7
+    }
+
+    .has-tr #ttl,
+    .has-tr #artist {
+      display: none
+    }
+
+    button {
+      font: inherit;
+      color: #fff;
+      background: rgba(255, 255, 255, .14);
+      border: 1px solid rgba(255, 255, 255, .25);
+      border-radius: 5vmin;
+      padding: 1.4vmin 3vmin;
+      font-size: 2.6vmin;
+      cursor: pointer;
+      backdrop-filter: blur(10px)
+    }
+
+    button:hover,
+    button:focus {
+      background: rgba(255, 255, 255, .35);
+      outline: 2px solid #fff
+    }
+
+    /* hover / key-press control card (hidden by default) */
+    #hot {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(80vmin, 92vw);
+      height: 26vh;
+      z-index: 5
+    }
+
+    #ctl {
+      position: fixed;
+      bottom: 3.5vh;
+      left: 50%;
+      z-index: 6;
+      width: clamp(340px, 52vmin, 600px);
+      padding: clamp(9px, 1.4vmin, 17px) clamp(20px, 3.2vmin, 38px) clamp(8px, 1.3vmin, 15px);
+      border-radius: clamp(14px, 2.2vmin, 26px);
+      text-align: center;
+      color: #fff;
+      background: linear-gradient(165deg, var(--cg1, rgba(255, 255, 255, .14)), var(--cg2, rgba(20, 20, 28, .35)));
+      border: 0;
+      box-shadow: 0 2.2vmin 6vmin rgba(0, 0, 0, .45);
+      -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(1.08);
+      backdrop-filter: blur(28px) saturate(1.8) brightness(1.08);
+      opacity: 0;
+      transform: translate(-50%, 16px) scale(.96);
+      pointer-events: none;
+      transition: opacity .35s ease, transform .35s ease
+    }
+
+    #hot:hover+#ctl,
+    #ctl:hover,
+    #ctl.show {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+      pointer-events: auto
+    }
+
+    #ctl .t {
+      font-weight: 700;
+      font-size: clamp(13px, 2vmin, 22px);
+      letter-spacing: .01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis
+    }
+
+    #ctl .a {
+      font-size: clamp(11px, 1.65vmin, 18px);
+      opacity: .78;
+      margin-top: .15em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis
+    }
+
+    #ctl .seek {
+      display: flex;
+      align-items: center;
+      gap: 1.4vmin;
+      margin-top: clamp(6px, 1vmin, 12px);
+      font-size: clamp(10px, 1.45vmin, 15px);
+      font-variant-numeric: tabular-nums;
+      opacity: .9
+    }
+
+    #sk {
+      position: relative;
+      flex: 1;
+      height: clamp(4px, .55vmin, 6px);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, .28);
+      cursor: pointer
+    }
+
+    #sk::before {
+      content: "";
+      position: absolute;
+      inset: -10px 0
+    }
+
+    #sk i {
+      display: block;
+      height: 100%;
+      width: 0;
+      border-radius: 9px;
+      background: #fff
+    }
+
+    #ctl .btns {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: clamp(6px, 1.1vmin, 13px);
+      padding: 0 2%
+    }
+
+    #ctl .btns button {
+      background: none;
+      border: 0;
+      padding: clamp(4px, .8vmin, 10px);
+      border-radius: 50%;
+      line-height: 0;
+      backdrop-filter: none;
+      opacity: .95;
+      transition: transform .15s, opacity .15s, background .15s
+    }
+
+    #ctl .btns button:hover,
+    #ctl .btns button:focus-visible {
+      background: rgba(255, 255, 255, .22);
+      outline: 0;
+      transform: scale(1.12)
+    }
+
+    #ctl .btns button:active {
+      transform: scale(.92)
+    }
+
+    #ctl .btns svg {
+      width: clamp(16px, 2.5vmin, 28px);
+      height: clamp(16px, 2.5vmin, 28px);
+      fill: #fff
+    }
+
+    #ctl .btns #bt svg {
+      width: clamp(20px, 3.3vmin, 38px);
+      height: clamp(20px, 3.3vmin, 38px)
+    }
+
+    #ctl .btns button.on {
+      opacity: 1;
+      background: rgba(255, 255, 255, .28)
+    }
+
+    #bt .ip {
+      display: none
+    }
+
+    .paused #bt .ip {
+      display: block
+    }
+
+    .paused #bt .pp {
+      display: none
+    }
+
+    #menu {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3vmin;
+      background: rgba(0, 0, 0, .68);
+      backdrop-filter: blur(22px);
+      z-index: 9
+    }
+
+    #menu.h {
+      display: none
+    }
+
+    .box {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5vmin;
+      width: min(68vmin, 92vw);
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: clamp(18px, 3vmin, 32px);
+      border-radius: clamp(16px, 2.4vmin, 26px);
+      background: rgba(18, 18, 26, .82);
+      border: 1px solid rgba(255, 255, 255, .16);
+      box-shadow: 0 3vmin 9vmin rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .15)
+    }
+
+    .mhead {
+      display: flex;
+      align-items: center;
+      gap: 1.4vmin;
+      margin-bottom: .4vmin
+    }
+
+    .mlogo {
+      width: clamp(34px, 5vmin, 52px);
+      height: clamp(34px, 5vmin, 52px);
+      border-radius: 24%;
+      flex-shrink: 0
+    }
+
+    .mhead h2 {
+      font-size: clamp(18px, 3vmin, 30px);
+      line-height: 1.1
+    }
+
+    .mhead p {
+      font-size: clamp(11px, 1.45vmin, 15px);
+      opacity: .6
+    }
+
+    #bclose {
+      margin-left: auto;
+      padding: .5vmin 1.3vmin;
+      font-size: clamp(14px, 2.2vmin, 22px);
+      line-height: 1;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .08);
+      border-color: rgba(255, 255, 255, .15)
+    }
+
+    .sec {
+      display: flex;
+      flex-direction: column;
+      gap: 1vmin;
+      padding: clamp(12px, 1.8vmin, 20px);
+      border-radius: clamp(12px, 1.6vmin, 18px);
+      background: rgba(255, 255, 255, .045);
+      border: 1px solid rgba(255, 255, 255, .1)
+    }
+
+    .sec-t {
+      font-size: clamp(10px, 1.35vmin, 14px);
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      opacity: .55
+    }
+
+    .row {
+      display: flex;
+      gap: 1vmin;
+      flex-wrap: wrap
+    }
+
+    .row>* {
+      flex: 1;
+      min-width: 140px
+    }
+
+    .box button {
+      padding: clamp(8px, 1.2vmin, 14px) clamp(14px, 2vmin, 22px);
+      font-size: clamp(12px, 1.8vmin, 18px);
+      border-radius: clamp(10px, 1.3vmin, 14px);
+      background: rgba(255, 255, 255, .11);
+      border-color: rgba(255, 255, 255, .18)
+    }
+
+    .box button.pri {
+      background: linear-gradient(135deg, #c92544, #f07b29);
+      border-color: rgba(255, 255, 255, .3);
+      font-weight: 600
+    }
+
+    label {
+      font-size: clamp(11px, 1.5vmin, 15px);
+      opacity: .8;
+      display: flex;
+      flex-direction: column;
+      gap: .5vmin
+    }
+
+    input {
+      font: inherit;
+      font-size: clamp(12px, 1.8vmin, 18px);
+      padding: clamp(8px, 1.1vmin, 13px) clamp(10px, 1.4vmin, 16px);
+      border-radius: clamp(8px, 1.1vmin, 12px);
+      border: 1px solid rgba(255, 255, 255, .18);
+      background: rgba(0, 0, 0, .45);
+      color: #fff;
+      outline: none;
+      transition: border-color .2s
+    }
+
+    input:focus {
+      border-color: rgba(255, 255, 255, .65)
+    }
+
+    .hint {
+      font-size: clamp(10px, 1.35vmin, 14px);
+      opacity: .62;
+      word-break: break-all
+    }
+
+    .hint b {
+      color: #fff;
+      font-weight: 600;
+      user-select: all
+    }
+
+    #msg {
+      font-size: clamp(12px, 1.65vmin, 17px);
+      padding: clamp(9px, 1.2vmin, 14px) clamp(12px, 1.6vmin, 18px);
+      border-radius: clamp(10px, 1.3vmin, 14px);
+      background: rgba(255, 78, 96, .16);
+      border: 1px solid rgba(255, 110, 125, .45);
+      color: #ffd4d9;
+      line-height: 1.35
+    }
+
+    #msg:empty {
+      display: none
+    }
+
+    #msg.ok {
+      background: rgba(70, 210, 130, .14);
+      border-color: rgba(90, 230, 150, .4);
+      color: #c8f7dc
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bg"><i class="b1"></i><div class="b2w"><i class="b2"></i><i class="b2 b2m"></i></div></div>
+  <div id="shade"></div>
+  <div id="fx-wrap"></div>
+  <canvas id="fx"></canvas>
+  <svg id="edge" aria-hidden="true">
+    <defs>
+      <filter id="eb1">
+        <feGaussianBlur stdDeviation="11" />
+      </filter>
+      <filter id="eb2">
+        <feGaussianBlur stdDeviation="2" />
+      </filter>
+    </defs>
+    <rect id="er1" fill="none" stroke="rgba(255,255,255,.78)" stroke-width="20" stroke-linecap="round"
+      filter="url(#eb1)" />
+    <rect id="er2" fill="none" stroke="rgba(255,255,255,.98)" stroke-width="5" stroke-linecap="round"
+      filter="url(#eb2)" />
+  </svg>
+  <div id="clock"><b id="time"></b><small id="date"></small></div>
+  <div id="stage"></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="melt" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence id="mt" type="fractalNoise" baseFrequency="0.008 0.016" numOctaves="2" seed="7" result="n" />
+      <feDisplacementMap id="md" in="SourceGraphic" in2="n" scale="52" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+  <div id="card"><img id="art" alt="">
+    <div id="ttl">LyricGlow</div>
+    <div id="artist">Pick a source (Enter / M)</div>
+  </div>
+  <div id="hot"></div>
+  <div id="ctl" role="group" aria-label="Playback controls">
+    <div class="t" id="ct">LyricGlow</div>
+    <div class="a" id="ca"></div>
+    <div class="seek"><span id="te">0:00</span>
+      <div id="sk"><i></i></div><span id="tr">-0:00</span>
+    </div>
+    <div class="btns">
+      <button id="bs" title="Shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24">
+          <path
+            d="M17 3l4 4-4 4V8h-2.6l-3 3.5-1.3-1.5L13.4 6H17V3zM3 6h4.6l9 11H17v-3l4 4-4 4v-3h-1.4L6.7 8H3V6zm0 10h3.6l2.2-2.6 1.3 1.5L7.6 18H3v-2z" />
+        </svg></button>
+      <button id="bp" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24">
+          <path d="M6 5h2v14H6zM20 5v14L9 12z" />
+        </svg></button>
+      <button id="bt" title="Play / pause" aria-label="Play or pause"><svg class="pp" viewBox="0 0 24 24">
+          <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+        </svg><svg class="ip" viewBox="0 0 24 24">
+          <path d="M7 4l13 8-13 8z" />
+        </svg></button>
+      <button id="bn" title="Next" aria-label="Next"><svg viewBox="0 0 24 24">
+          <path d="M16 5h2v14h-2zM4 5l11 7L4 19z" />
+        </svg></button>
+      <button id="bm" title="Source / menu" aria-label="Source menu"><svg viewBox="0 0 24 24">
+          <path d="M3 5h18v11h-5v-2h3V7H5v7h3v2H3V5zm9 6l5 8H7l5-8z" />
+        </svg></button>
+    </div>
+  </div>
+  <div id="menu">
+    <div class="box">
+      <div class="mhead">
+        <img class="mlogo" src="assets/icon.svg" alt="LyricGlow" onerror="this.style.display='none'">
+        <div><h2>LyricGlow</h2><p>Music Visualizer &amp; Live Lyrics</p></div>
+        <button id="bclose" title="Close (Esc / M)" aria-label="Close">×</button>
+      </div>
+      <p id="msg"></p>
+      <div class="sec">
+        <div class="sec-t">Quick Play (No Account)</div>
+        <div class="row">
+          <button id="bdemo" class="pri">▶ Demo Track</button>
+          <button id="bloc">Play Local Files</button><input id="floc" type="file" accept="audio/*" multiple hidden>
+        </div>
+        <label>Free Music Search<input id="fq" placeholder="Search any song or artist, then Enter"></label>
+      </div>
+      <div class="sec">
+        <div class="sec-t">Spotify Connect</div>
+        <label>Spotify Client ID<input id="spid" placeholder="Paste Client ID from developer.spotify.com"></label>
+        <button id="bsp">Connect Spotify</button>
+        <p class="hint">Redirect URI: <b id="ruri"></b></p>
+      </div>
+      <div class="sec">
+        <div class="sec-t">Apple Music</div>
+        <label>Developer Token (JWT)<input id="amtok" placeholder="Paste Apple Music developer token"></label>
+        <div class="row">
+          <button id="bam">Connect Apple Music</button>
+          <input id="amq" placeholder="Search song, then Enter">
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const $ = s => document.querySelector(s), pad = n => String(n).padStart(2, '0');
+    const REDIR = location.origin + location.pathname;
+    const S = { tr: null, words: [], pos: 0, t0: 0, playing: false, wi: -2, pulse: 0, ctl: null, timers: [] };
+    const nowT = () => S.pos + (S.playing ? (performance.now() - S.t0) / 1000 : 0);
+    const setPos = (p, pl) => { S.pos = p; S.t0 = performance.now(); S.playing = pl };
+    const msg = (t, ok) => { const m = $('#msg'); m.textContent = t || ''; m.classList.toggle('ok', !!ok) };
+    $('#ruri').textContent = REDIR; $('#spid').value = localStorage.sp_id || ''; $('#amtok').value = localStorage.am_t || '';
+
+    /* ---------- lyrics ---------- */
+    function parseLRC(t) { const o = []; for (const l of t.split('\n')) { const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)/); if (m && m[3].trim()) o.push({ t: +m[1] * 60 + +m[2], s: m[3].trim() }) } return o }
+    function build(lines, dur) { const w = []; lines.forEach((l, i) => { const end = lines[i + 1] ? lines[i + 1].t : l.t + 5, ws = l.s.split(/\s+/), tot = ws.reduce((a, x) => a + x.length + 2, 0), span = Math.min(end - l.t, ws.length * .75 + .5); let t = l.t; ws.forEach(x => { w.push({ t, w: x }); t += span * (x.length + 2) / tot }) }); return w }
+    async function getLyrics(t) {
+      const q = new URLSearchParams({ track_name: t.title, artist_name: t.artist, album_name: t.album || '', duration: Math.round(t.dur || 0) });
+      let r = await fetch('https://lrclib.net/api/get?' + q);
+      if (r.ok) { const j = await r.json(); if (j.syncedLyrics) return parseLRC(j.syncedLyrics) }
+      r = await fetch('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: t.title, artist_name: t.artist }));
+      if (!r.ok) return []; const j = (await r.json()).find(x => x.syncedLyrics); return j ? parseLRC(j.syncedLyrics) : []
+    }
+    function tintFromArt(url) {
+      const root = document.documentElement.style;
+      root.setProperty('--cg1', 'rgba(255,255,255,.14)'); root.setProperty('--cg2', 'rgba(20,20,28,.35)');
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => {
+        try {
+          const c = document.createElement('canvas'); c.width = c.height = 16;
+          const g = c.getContext('2d'); g.drawImage(im, 0, 0, 16, 16);
+          const d = g.getImageData(0, 0, 16, 16).data;
+          let r = 0, gr = 0, b = 0, w = 0;
+          for (let k = 0; k < d.length; k += 4) {
+            const R = d[k], G = d[k + 1], B = d[k + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+            const wt = 1 + (mx - mn) / 60;
+            r += R * wt; gr += G * wt; b += B * wt; w += wt
+          }
+          r = Math.round(r / w); gr = Math.round(gr / w); b = Math.round(b / w);
+          root.setProperty('--cg1', `rgba(${r},${gr},${b},.28)`);
+          root.setProperty('--cg2', `rgba(${Math.round(r * .55)},${Math.round(gr * .55)},${Math.round(b * .55)},.42)`)
+        } catch (e) {}
+      };
+      im.src = url
+    }
+    async function load(t) {
+      S.tr = t; S.words = []; S.wi = -2; $('#stage').innerHTML = ''; $('#ttl').textContent = t.title; $('#artist').textContent = t.artist; $('#ct').textContent = t.title; $('#ca').textContent = t.artist;
+      $('#art').src = t.art; document.documentElement.style.setProperty('--a', `url("${t.art}")`); tintFromArt(t.art);
+      const lines = t.lines || await getLyrics(t).catch(() => []); if (S.tr === t) S.words = build(lines, t.dur)
+    }
+
+    /* ---------- render loop ---------- */
+    function idx(t) { const W = S.words; let a = 0, b = W.length - 1, r = -1; while (a <= b) { const m = (a + b) >> 1; if (W[m].t <= t) { r = m; a = m + 1 } else b = m - 1 } return r >= 0 && t - W[r].t > 4.5 ? -1 : r }
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), POOL = new Map(), R = (a, b) => a + Math.random() * (b - a);
+    /* each word gets its own random curved flight (start spot, wave size/speed, exit direction); it lives until the word after next begins */
+    function newPath() {
+      const up = Math.random() < .25, th = R(.15, .85) * Math.PI * (up ? -1 : 1);
+      return { bx: R(-9, 9), by: R(-4, 4), A: R(3, 10), f: R(.4, 1.5), ph: R(0, 6.283), Ay: R(1, 4.5), fy: R(.5, 1.7), py: R(0, 6.283), cx: Math.cos(th) * R(8, 14), cy: Math.sin(th) * R(8, 14) }
+    }
+    function render(t, i) {
+      const st = $('#stage'), W = S.words, keep = new Set();
+      for (let j = Math.max(0, i - 5); j <= i && j >= 0; j++) {
+        const L = clamp((W[j + 2] ? W[j + 2].t : W[j].t + 2) - W[j].t, .7, 4), u = (t - W[j].t) / L; if (u < 0 || u >= 1) continue; keep.add(j);
+        let e = POOL.get(j); if (!e) { e = document.createElement('span'); e.className = 'w'; e.textContent = W[j].w; st.appendChild(e); POOL.set(j, e) }
+        const dir = j % 2 === 0 ? -1 : 1,
+          s = .32 * Math.pow(26, u),
+          X = dir * (4 + Math.pow(u, 1.05) * 36),
+          Y = dir * 5.5 * Math.sin(Math.min(1, u / .5) * 1.571) + Math.sin(u * Math.PI * 1.15) * 2.2 - Math.pow(u, 2.2) * 3.5,
+          o = Math.min(1, u / .14) * (u > .68 ? (1 - u) / .32 : 1),
+          bl = (1 - Math.min(1, u / .14)) * .25 + Math.max(0, u - .62) * 1.3;
+        e.style.transform = `translate(-50%,-50%) translate(${X}vmin,${Y}vmin) scale(${s})`;
+        e.style.opacity = o; e.style.filter = `blur(${bl}vmin)`; e.style.zIndex = j
+      }
+      for (const [j, e] of POOL) if (!keep.has(j)) { e.remove(); POOL.delete(j) }
+    }
+    const cv = $('#fx'), cx = cv.getContext('2d'); let P = [], EP = 1, eOff = 0, eVel = .35, eLast = performance.now(), nextSpk = 0;
+    const sz = () => {
+      cv.width = innerWidth; cv.height = innerHeight; document.documentElement.style.setProperty('--P', Math.min(innerWidth, innerHeight) + 'px');
+      EP = 2 * (innerWidth + innerHeight);
+      ['#er1', '#er2'].forEach(q => { const r = $(q); r.setAttribute('width', innerWidth); r.setAttribute('height', innerHeight) })
+    }; addEventListener('resize', sz); sz();
+    function burst() { const W = cv.width, H = cv.height, cnt = Math.floor(R(6, 30)); for (let k = 0; k < cnt; k++) { const a = Math.random() * 6.283, r = Math.min(W, H) * R(.04, .48); P.push({ x: W / 2 + Math.cos(a) * r, y: H * .55 + Math.sin(a) * r * .7, a, da: R(-.03, .03), v: W * R(.001, .014), l: R(.5, 1), dl: R(.009, .04), kind: Math.floor(Math.random() * 3), sz: R(1.8, 8.2), lw: R(.7, 2.6), tl: R(1.2, 5.5), ph: R(0, 6.283) }) } }
+    function fx() {
+      cx.clearRect(0, 0, cv.width, cv.height); P = P.filter(p => p.l > 0);
+      for (const p of P) {
+        p.a += p.da; const dx = Math.cos(p.a) * p.v, dy = Math.sin(p.a) * p.v, al = (p.l * (.45 + .45 * Math.sin(p.l * 18 + p.ph))).toFixed(3);
+        cx.fillStyle = cx.strokeStyle = `rgba(255,255,255,${al})`;
+        if (p.kind === 0) { const s = p.sz; cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.beginPath(); cx.moveTo(0, -s); cx.quadraticCurveTo(0, 0, s, 0); cx.quadraticCurveTo(0, 0, 0, s); cx.quadraticCurveTo(0, 0, -s, 0); cx.quadraticCurveTo(0, 0, 0, -s); cx.fill(); cx.restore() }
+        else if (p.kind === 1) { cx.beginPath(); cx.arc(p.x, p.y, p.sz * .48, 0, 6.283); cx.fill() }
+        else { cx.lineWidth = p.lw; cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x + dx * p.tl, p.y + dy * p.tl); cx.stroke() }
+        p.x += dx; p.y += dy; p.l -= p.dl
+      }
+    }
+    function tick() {
+      const n = performance.now(), dt = Math.min(50, n - eLast); eLast = n; const t = nowT(), i = S.words.length ? idx(t) : -1;
+      if (i !== S.wi) { S.wi = i; if (i >= 0) { S.pulse = 1; eVel = (Math.random() < .25 ? -1 : 1) * R(1.6, 3.2); $('#stage').animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' }) } }
+      if (S.playing && n >= nextSpk) { burst(); nextSpk = n + R(45, 420) }
+      render(t, i);
+      document.body.classList.toggle('lyr', S.playing && S.words.length > 0);
+      document.body.classList.toggle('has-tr', !!S.tr);
+      S.pulse *= .92; eVel += (.35 - eVel) * .06; eOff = (eOff - dt * eVel) % EP;
+      const off = eOff.toFixed(1), lit = EP * (.28 + .34 * S.pulse), da = lit.toFixed(1) + ' ' + (EP - lit).toFixed(1);
+      ['#er1', '#er2'].forEach(q => { const r = $(q); r.setAttribute('stroke-dashoffset', off); r.setAttribute('stroke-dasharray', da) });
+      $('#edge').style.opacity = (.48 + .52 * S.pulse).toFixed(3); fx();
+      uiTick(t);
+      requestAnimationFrame(tick)
+    }
+    function clock() { const d = new Date(); $('#time').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()); $('#date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }
+    clock(); setInterval(clock, 10000);
+    const fmt = v => { v = Math.max(0, Math.floor(v)); return Math.floor(v / 60) + ':' + pad(v % 60) };
+    function uiTick(t) {
+      const d = S.tr && S.tr.dur || 0, c = Math.min(t, d || t);
+      $('#te').textContent = fmt(c); $('#tr').textContent = d ? '-' + fmt(d - c) : ''; $('#sk i').style.width = d ? Math.min(100, c / d * 100) + '%' : '0';
+      document.body.classList.toggle('paused', !S.playing); meltStep()
+    }
+
+    /* ---------- slow path-based "melt" brush distortion (continuous, no timing) ---------- */
+    const MQ = matchMedia('(prefers-reduced-motion: reduce)'), B2M = $('#bg .b2m'); let mLast = 0;
+    function meltStep() {
+      const n = performance.now();
+      if (MQ.matches) { B2M.style.display = 'none'; return }
+      B2M.style.display = '';
+      if (n - mLast < 40) return; mLast = n;
+      const t = n * .0002, grads = [];
+      for (let k = 0; k < 5; k++) {
+        const tk = t - k * .14,
+          px = (50 + 24 * Math.sin(tk) + 10 * Math.cos(tk * 1.73 + 1.1)).toFixed(1),
+          py = (50 + 22 * Math.cos(tk * .83 + .4) + 10 * Math.sin(tk * 1.47 + 2.3)).toFixed(1),
+          al = (1 - k * .18).toFixed(2);
+        grads.push(`radial-gradient(circle 16vmin at ${px}% ${py}%,rgba(0,0,0,${al}) 0%,rgba(0,0,0,${(al * .55).toFixed(2)}) 45%,transparent 78%)`)
+      }
+      const m = grads.join(',');
+      B2M.style.webkitMaskImage = m; B2M.style.maskImage = m;
+      $('#mt').setAttribute('baseFrequency', (0.007 + 0.002 * Math.sin(t * 2.1)).toFixed(5) + ' ' + (0.015 + 0.004 * Math.cos(t * 1.5)).toFixed(5))
+    }
+    tick();
+
+    /* ---------- sources ---------- */
+    const AU = new Audio(); let Q = [], qi = 0, qShuf = false;
+    function stopAll() { S.timers.forEach(clearInterval); S.timers = []; S.playing = false; S.tr = null; S.words = []; AU.pause(); AU.removeAttribute('src') }
+    function hideMenu() { $('#menu').classList.add('h') }
+    function demoArt() {
+      const c = document.createElement('canvas'); c.width = c.height = 600; const g = c.getContext('2d'), l = g.createLinearGradient(0, 0, 600, 600);
+      l.addColorStop(0, '#1b1b2f'); l.addColorStop(.5, '#d11a2a'); l.addColorStop(1, '#f3a31b'); g.fillStyle = l; g.fillRect(0, 0, 600, 600);
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(300, 300, 130, 0, 7); g.fill(); g.beginPath(); g.ellipse(300, 640, 250, 220, 0, 0, 7); g.fill(); return c.toDataURL('image/jpeg', .85)
+    }
+    /* demo cover: replace www/assets/cover.jpg with your own image (square works best) */
+    const COVER = 'assets/cover.jpg';
+    $('#art').addEventListener('error', () => { const f = demoArt(); $('#art').src = f; document.documentElement.style.setProperty('--a', `url("${f}")`) }, { once: true });
+    const DEMO = ["Midnight static on the radio", "Your voice is a ghost in the glow", "I keep the volume low", "So the night won't know", "Streetlights bleeding into red", "Every thought we never said", "Melts like gold inside my head", "Turn it up and let it flow", "Hold the light, don't let it go", "Stay till the static fades"];
+    function startDemo() {
+      stopAll(); hideMenu(); const dur = 47;
+      load({ title: 'Midnight Static', artist: 'LyricGlow Demo', dur, art: COVER, lines: DEMO.map((s, i) => ({ t: 1.5 + i * 4.3, s })) }); setPos(0, true);
+      S.timers.push(setInterval(() => { if (nowT() > dur + 1) { setPos(0, S.playing); S.wi = -2 } }, 200));
+      S.ctl = { toggle: () => setPos(nowT(), !S.playing), next: () => setPos(0, true), prev: () => setPos(0, true), seek: v => setPos(v, S.playing), shuffle: () => { } }
+    }
+
+    /* Spotify (PKCE, no secret needed). Controls Spotify Connect playback; start a song in any Spotify app. */
+    const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    const TOK = 'https://accounts.spotify.com/api/token', FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    async function spLogin() {
+      const id = $('#spid').value.trim(); if (!id) return msg('Enter your Spotify Client ID'); localStorage.sp_id = id;
+      const v = b64(crypto.getRandomValues(new Uint8Array(48))); localStorage.sp_v = v; const ch = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+      location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ client_id: id, response_type: 'code', redirect_uri: REDIR, code_challenge_method: 'S256', code_challenge: ch, show_dialog: 'true', scope: 'user-read-playback-state user-read-currently-playing user-modify-playback-state' })
+    }
+    async function spCallback() {
+      const c = new URLSearchParams(location.search).get('code'); if (!c) return false; history.replaceState({}, '', REDIR);
+      const r = await fetch(TOK, { method: 'POST', headers: FORM, body: new URLSearchParams({ grant_type: 'authorization_code', code: c, redirect_uri: REDIR, client_id: localStorage.sp_id, code_verifier: localStorage.sp_v }) });
+      if (!r.ok) { msg('Spotify login failed'); return true } saveTok(await r.json()); startSp(); return true
+    }
+    const saveTok = j => { const o = JSON.parse(localStorage.sp_t || '{}'); localStorage.sp_t = JSON.stringify({ at: j.access_token, rt: j.refresh_token || o.rt, exp: Date.now() + j.expires_in * 1000 }) };
+    async function spTok() {
+      let t = JSON.parse(localStorage.sp_t || 'null'); if (!t) return;
+      if (Date.now() > t.exp - 60000) {
+        const r = await fetch(TOK, { method: 'POST', headers: FORM, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.rt, client_id: localStorage.sp_id }) });
+        if (!r.ok) { localStorage.removeItem('sp_t'); return } saveTok(await r.json()); t = JSON.parse(localStorage.sp_t)
+      } return t.at
+    }
+    const sp = async (p, m = 'GET') => fetch('https://api.spotify.com/v1' + p, { method: m, headers: { Authorization: 'Bearer ' + await spTok() } });
+    async function spPoll() {
+      try {
+        let r = await sp('/me/player');
+        if (r.status === 403) r = await sp('/me/player/currently-playing');
+        if (r.status === 204) { S.playing = false; if (!S.tr) $('#artist').textContent = 'No active playback — play a song in Spotify'; return }
+        if (r.status === 401) { S.playing = false; localStorage.removeItem('sp_t'); $('#artist').textContent = 'Spotify session expired — press M to reconnect'; return }
+        if (!r.ok) { S.playing = false; let em = ''; try { em = (await r.json()).error.message } catch (x) {} if (!S.tr) $('#artist').textContent = r.status === 403 ? 'Spotify 403: ' + (em || 'requires Premium or User Management email') : 'Spotify error ' + r.status + (em ? ' — ' + em : ''); return }
+        const j = await r.json(); if (!j.item) return;
+        if (j.is_playing && !S.playing) fetch('/__wake').catch(() => {});
+        setPos(j.progress_ms / 1000, j.is_playing);
+        if (!S.tr || S.tr.id !== j.item.id) load({ id: j.item.id, title: j.item.name, artist: j.item.artists[0].name, album: j.item.album.name, dur: j.item.duration_ms / 1000, art: j.item.album.images[0].url })
+      } catch (e) { if (!S.tr) $('#artist').textContent = 'Spotify error: ' + (e.message || e) }
+    }
+    function startSp() {
+      stopAll(); hideMenu(); $('#ttl').textContent = 'Spotify Connected'; $('#artist').textContent = 'Waiting for playback in Spotify…'; S.timers.push(setInterval(spPoll, 2000)); spPoll();
+      S.ctl = { toggle: () => sp(S.playing ? '/me/player/pause' : '/me/player/play', 'PUT').then(spPoll), next: () => sp('/me/player/next', 'POST').then(() => setTimeout(spPoll, 500)), prev: () => sp('/me/player/previous', 'POST').then(() => setTimeout(spPoll, 500)), seek: v => sp('/me/player/seek?position_ms=' + Math.round(v * 1000), 'PUT').then(spPoll), shuffle: on => sp('/me/player/shuffle?state=' + on, 'PUT') }
+    }
+
+    /* Apple Music (MusicKit JS v3, needs your own developer token). Plays inside the app. */
+    async function startAm() {
+      const dt = $('#amtok').value.trim(); if (!dt) return msg('Paste your Apple Music developer token'); localStorage.am_t = dt;
+      try {
+        await new Promise((ok, no) => { if (window.MusicKit) return ok(); const s = document.createElement('script'); s.src = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s) });
+        await MusicKit.configure({ developerToken: dt, app: { name: 'LyricGlow', build: '1.0' } }); const m = MusicKit.getInstance(); await m.authorize();
+        stopAll(); S.am = m;
+        S.timers.push(setInterval(() => {
+          const it = m.nowPlayingItem; if (!it) return; setPos(m.currentPlaybackTime, m.isPlaying); if (S.tr && S.tr.id === it.id) return;
+          const a = (it.attributes && it.attributes.artwork && it.attributes.artwork.url) || (it.artwork && it.artwork.url) || it.artworkURL || '';
+          load({ id: it.id, title: it.title, artist: it.artistName, album: it.albumName, dur: (it.playbackDuration || 0) / 1000, art: a.replace('{w}', '1000').replace('{h}', '1000').replace('{f}', 'jpg') })
+        }, 300));
+        S.ctl = { toggle: () => m.isPlaying ? m.pause() : m.play(), next: () => m.skipToNextItem(), prev: () => m.skipToPreviousItem(), seek: v => m.seekToTime(v), shuffle: on => { m.shuffleMode = on ? 1 : 0 } }; msg('Connected. Search a song below.', true)
+      }
+      catch (e) { msg('Apple Music error: ' + (e.message || e)) }
+    }
+    async function amPlay(q) {
+      const m = S.am; if (!m) return msg('Connect Apple Music first');
+      const r = await m.api.music('/v1/catalog/' + m.storefrontId + '/search', { term: q, types: 'songs', limit: 1 }); const s = r.data.results.songs && r.data.results.songs.data[0];
+      if (!s) return msg('No match'); await m.setQueue({ song: s.id }); await m.play(); hideMenu()
+    }
+
+    /* ---------- Free music (Audius search + local audio files) ---------- */
+    async function itunesArt(q) {
+      try {
+        const r = await fetch('https://itunes.apple.com/search?' + new URLSearchParams({ term: q, media: 'music', entity: 'song', limit: 1 }));
+        const j = await r.json(), u = j.results && j.results[0] && j.results[0].artworkUrl100;
+        return u ? u.replace('100x100', '600x600') : ''
+      } catch (e) { return '' }
+    }
+    async function playItem(i) {
+      if (!Q.length) return; qi = (i + Q.length) % Q.length; const it = Q[qi];
+      AU.src = it.src; AU.play().catch(e => msg('Playback error: ' + e.message));
+      const tr = { id: it.id, title: it.title, artist: it.artist, album: it.album || '', dur: it.dur || 0, art: it.art || COVER };
+      load(tr); setPos(0, true);
+      if (!it.art) { const a = await itunesArt(it.artist ? it.artist + ' ' + it.title : it.title); if (a && S.tr === tr) { tr.art = a; $('#art').src = a; document.documentElement.style.setProperty('--a', `url("${a}")`) } }
+    }
+    function startQueue(list) {
+      if (!list.length) return msg('No tracks found');
+      stopAll(); hideMenu(); msg(''); Q = list;
+      AU.onended = () => S.ctl && S.ctl.next();
+      S.timers.push(setInterval(() => { if (S.tr && AU.src) { if (isFinite(AU.duration) && AU.duration > 0) S.tr.dur = AU.duration; setPos(AU.currentTime, !AU.paused) } }, 200));
+      S.ctl = {
+        toggle: () => AU.paused ? AU.play() : AU.pause(),
+        next: () => playItem(qShuf && Q.length > 1 ? Math.floor(Math.random() * Q.length) : qi + 1),
+        prev: () => AU.currentTime > 3 ? (AU.currentTime = 0) : playItem(qi - 1),
+        seek: v => { AU.currentTime = v; setPos(v, !AU.paused) },
+        shuffle: on => { qShuf = on }
+      };
+      playItem(0)
+    }
+    async function freeSearch(q) {
+      q = q.trim(); if (!q) return; msg('Searching…', true);
+      try {
+        const r = await fetch('https://discoveryprovider.audius.co/v1/tracks/search?' + new URLSearchParams({ query: q, app_name: 'LyricGlow' }));
+        const j = await r.json(), list = (j.data || []).filter(x => x.is_streamable !== false).map(x => ({
+          id: 'au_' + x.id, title: x.title, artist: (x.user && x.user.name) || 'Unknown', dur: x.duration || 0,
+          art: (x.artwork && (x.artwork['480x480'] || x.artwork['1000x1000'] || x.artwork['150x150'])) || '',
+          src: 'https://discoveryprovider.audius.co/v1/tracks/' + x.id + '/stream?app_name=LyricGlow'
+        }));
+        startQueue(list)
+      } catch (e) { msg('Search failed: ' + (e.message || e)) }
+    }
+    function playLocal(files) {
+      const list = [...files].map((f, i) => {
+        const base = f.name.replace(/\.[^.]+$/, ''), parts = base.split(/\s+-\s+/);
+        return { id: 'loc_' + i + '_' + f.name, title: parts.length > 1 ? parts.slice(1).join(' - ') : base, artist: parts.length > 1 ? parts[0] : '', dur: 0, art: '', src: URL.createObjectURL(f) }
+      });
+      startQueue(list)
+    }
+
+    /* ---------- UI / remote ---------- */
+    $('#bdemo').onclick = startDemo; $('#bsp').onclick = spLogin; $('#bam').onclick = startAm;
+    $('#fq').addEventListener('keydown', e => { if (e.key === 'Enter') freeSearch(e.target.value) });
+    $('#bloc').onclick = () => $('#floc').click();
+    $('#floc').addEventListener('change', e => { if (e.target.files.length) playLocal(e.target.files) });
+    $('#amq').addEventListener('keydown', e => { if (e.key === 'Enter') amPlay(e.target.value) });
+    $('#bt').onclick = () => S.ctl && S.ctl.toggle(); $('#bn').onclick = () => S.ctl && S.ctl.next(); $('#bp').onclick = () => S.ctl && S.ctl.prev();
+    const menu = () => $('#menu').classList.toggle('h'); $('#bm').onclick = menu; $('#bclose').onclick = menu;
+    let shuf = false; $('#bs').onclick = () => { shuf = !shuf; $('#bs').classList.toggle('on', shuf); S.ctl && S.ctl.shuffle && S.ctl.shuffle(shuf) };
+    $('#sk').addEventListener('click', e => { const r = e.currentTarget.getBoundingClientRect(); if (S.tr && S.tr.dur && S.ctl && S.ctl.seek) S.ctl.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * S.tr.dur) });
+    /* controls are hidden: they appear on hover (bottom-centre zone), on a key press, or on a tap, then fade */
+    let hid; const peek = (ms = 3500) => { $('#ctl').classList.add('show'); clearTimeout(hid); if (ms) hid = setTimeout(() => $('#ctl').classList.remove('show'), ms) };
+    addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.target.closest('#ctl,#menu,#hot')) return; $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : peek() });
+    addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT') return; const k = e.key, open = !$('#menu').classList.contains('h');
+      if (k === 'Escape' || k === 'm' || k === 'ContextMenu' || k === 'Menu' || (k === 'Enter' && !open && e.target === document.body)) { menu(); e.preventDefault(); return }
+      if (open) return;
+      if (k === 'c') { $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : peek(0); return }
+      if (k === ' ' || k === 'MediaPlayPause') { S.ctl && S.ctl.toggle(); peek(); e.preventDefault() }
+      else if (k === 'ArrowRight' || k === 'MediaTrackNext') { S.ctl && S.ctl.next(); peek() }
+      else if (k === 'ArrowLeft' || k === 'MediaTrackPrevious') { S.ctl && S.ctl.prev(); peek() }
+      else if (k === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+    });
+    (async () => { if (!(await spCallback())) { if (window.AUTODEMO || /[?&]demo/.test(location.search)) startDemo(); else if (localStorage.sp_t) startSp() } })();
+  </script>
+</body>
+
+</html>

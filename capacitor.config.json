@@ -1,0 +1,4 @@
+{
+  "appId": "com.lyricglow.app", "appName": "LyricGlow", "webDir": "www",
+  "server": { "hostname": "127.0.0.1", "androidScheme": "http", "allowNavigation": ["accounts.spotify.com", "*.spotify.com"] }
+}
