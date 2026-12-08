@@ -638,7 +638,7 @@
   <script>
     const $ = s => document.querySelector(s), pad = n => String(n).padStart(2, '0');
     const REDIR = location.origin + location.pathname;
-    const S = { tr: null, words: [], pos: 0, t0: 0, playing: false, wi: -2, pulse: 0, ctl: null, timers: [] };
+    const S = { tr: null, words: [], pos: 0, t0: 0, playing: false, wi: -2, pulse: 0, ctl: null, timers: [], rgb: [255, 255, 255] };
     const nowT = () => S.pos + (S.playing ? (performance.now() - S.t0) / 1000 : 0);
     const setPos = (p, pl) => { S.pos = p; S.t0 = performance.now(); S.playing = pl };
     const msg = (t, ok) => { const m = $('#msg'); m.textContent = t || ''; m.classList.toggle('ok', !!ok) };
@@ -656,6 +656,7 @@
     }
     function tintFromArt(url) {
       const root = document.documentElement.style;
+      S.rgb = [255, 255, 255];
       root.setProperty('--cg1', 'rgba(255,255,255,.14)'); root.setProperty('--cg2', 'rgba(20,20,28,.35)');
       const im = new Image(); im.crossOrigin = 'anonymous';
       im.onload = () => {
@@ -670,6 +671,7 @@
             r += R * wt; gr += G * wt; b += B * wt; w += wt
           }
           r = Math.round(r / w); gr = Math.round(gr / w); b = Math.round(b / w);
+          S.rgb = [Math.min(255, Math.round(r * 1.25 + 45)), Math.min(255, Math.round(gr * 1.25 + 45)), Math.min(255, Math.round(b * 1.25 + 45))];
           root.setProperty('--cg1', `rgba(${r},${gr},${b},.28)`);
           root.setProperty('--cg2', `rgba(${Math.round(r * .55)},${Math.round(gr * .55)},${Math.round(b * .55)},.42)`)
         } catch (e) {}
@@ -714,20 +716,27 @@
       cv.width = Math.round(innerWidth * sc); cv.height = Math.round(innerHeight * sc);
       document.documentElement.style.setProperty('--P', Math.min(innerWidth, innerHeight) + 'px');
       EP = 2 * (innerWidth + innerHeight);
-      if (LOW) { $('#edge').style.display = 'none'; }
-      ['#er1', '#er2'].forEach(q => { const r = $(q); r.setAttribute('width', innerWidth); r.setAttribute('height', innerHeight) })
+      $('#edge').style.display = 'none';
     }; addEventListener('resize', sz); sz();
     function burst() { const W = cv.width, H = cv.height, cnt = Math.floor(R(LOW ? 4 : 6, LOW ? 16 : 30)); for (let k = 0; k < cnt; k++) { const a = Math.random() * 6.283, r = Math.min(W, H) * R(.04, .48); P.push({ x: W / 2 + Math.cos(a) * r, y: H * .55 + Math.sin(a) * r * .7, a, da: R(-.03, .03), v: W * R(.001, .014), l: R(.5, 1), dl: R(.009, .04), kind: Math.floor(Math.random() * 3), sz: R(1.8, 8.2) * (LOW ? .5 : 1), lw: R(.7, 2.6) * (LOW ? .5 : 1), tl: R(1.2, 5.5), ph: R(0, 6.283) }) } }
     function drawEdge(off, lit, al) {
-      const W = cv.width, H = cv.height, sc = LOW ? .5 : 1, o = off * sc, l = lit * sc, p = 2 * (W + H);
-      cx.save(); cx.setLineDash([l, p - l]); cx.lineDashOffset = o; cx.lineCap = 'round';
-      cx.lineWidth = 14 * sc; cx.strokeStyle = `rgba(255,255,255,${(.28 * al).toFixed(3)})`; cx.strokeRect(0, 0, W, H);
-      cx.lineWidth = 5 * sc; cx.strokeStyle = `rgba(255,255,255,${(.85 * al).toFixed(3)})`; cx.strokeRect(0, 0, W, H);
+      const W = cv.width, H = cv.height, sc = LOW ? .5 : 1, p = 2 * (W + H), [r, g, b] = S.rgb, N = 12, step = (lit / N) * sc, seg = step * 1.4;
+      cx.save(); cx.lineCap = 'round'; cx.setLineDash([seg, Math.max(1, p - seg)]);
+      for (let k = 0; k < N; k++) {
+        const u = eVel >= 0 ? k / (N - 1) : 1 - k / (N - 1), f = u * u;
+        cx.lineDashOffset = off * sc - k * step;
+        cx.lineWidth = (1.2 + 12 * f) * sc;
+        cx.strokeStyle = `rgba(${r},${g},${b},${(.22 * f * al).toFixed(3)})`;
+        cx.strokeRect(0, 0, W, H);
+        cx.lineWidth = (1 + 4.5 * f) * sc;
+        cx.strokeStyle = `rgba(${r},${g},${b},${(.92 * f * al).toFixed(3)})`;
+        cx.strokeRect(0, 0, W, H)
+      }
       cx.restore()
     }
     function fx(off, lit, al) {
       cx.clearRect(0, 0, cv.width, cv.height);
-      if (LOW) drawEdge(off, lit, al);
+      drawEdge(off, lit, al);
       P = P.filter(p => p.l > 0);
       for (const p of P) {
         p.a += p.da; const dx = Math.cos(p.a) * p.v, dy = Math.sin(p.a) * p.v, a2 = (p.l * (.45 + .45 * Math.sin(p.l * 18 + p.ph))).toFixed(3);
@@ -747,11 +756,6 @@
       document.body.classList.toggle('has-tr', !!S.tr);
       S.pulse *= .92; eVel += (.35 - eVel) * .06; eOff = (eOff - dt * eVel) % EP;
       const lit = EP * (.28 + .34 * S.pulse), al = .48 + .52 * S.pulse;
-      if (!LOW) {
-        const off = eOff.toFixed(1), da = lit.toFixed(1) + ' ' + (EP - lit).toFixed(1);
-        ['#er1', '#er2'].forEach(q => { const r = $(q); r.setAttribute('stroke-dashoffset', off); r.setAttribute('stroke-dasharray', da) });
-        $('#edge').style.opacity = al.toFixed(3)
-      }
       fx(eOff, lit, al);
       uiTick(t);
       requestAnimationFrame(tick)
@@ -930,10 +934,12 @@
     /* controls are hidden: they appear on hover (bottom-centre zone), on a key press, or on a tap, then fade */
     let hid; const peek = (ms = 3500) => { $('#ctl').classList.add('show'); clearTimeout(hid); if (ms) hid = setTimeout(() => $('#ctl').classList.remove('show'), ms) };
     addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.target.closest('#ctl,#menu,#hot')) return; $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : peek() });
+    document.addEventListener('backbutton', e => { e.preventDefault(); menu() });
     addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT') return; const k = e.key, open = !$('#menu').classList.contains('h');
-      if (k === 'Escape' || k === 'm' || k === 'ContextMenu' || k === 'Menu' || (k === 'Enter' && !open && e.target === document.body)) { menu(); e.preventDefault(); return }
+      if (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'm' || k === 'ContextMenu' || k === 'Menu') { menu(); e.preventDefault(); return }
       if (open) return;
+      if (k === 'Enter' && e.target === document.body) { $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : (peek(4500), $('#bt').focus()); e.preventDefault(); return }
       if (k === 'c') { $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : peek(0); return }
       if (k === ' ' || k === 'MediaPlayPause') { S.ctl && S.ctl.toggle(); peek(); e.preventDefault() }
       else if (k === 'ArrowRight' || k === 'MediaTrackNext') { S.ctl && S.ctl.next(); peek() }
