@@ -80,7 +80,7 @@
       background-position: center center;
       background-size: contain;
       background-repeat: no-repeat;
-      filter: blur(1.2px) saturate(1.35);
+      filter: saturate(1.32);
       opacity: .9
     }
 
@@ -116,7 +116,8 @@
     #shade {
       position: fixed;
       inset: 0;
-      background: linear-gradient(90deg, rgba(0, 0, 0, .15), rgba(10, 12, 20, .55) 80%)
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 50%, transparent 28%, rgba(0, 0, 0, .68) 70%, rgba(0, 0, 0, .95) 96%), linear-gradient(90deg, rgba(0, 0, 0, .18), rgba(10, 12, 20, .48) 80%)
     }
 
     #edge {
@@ -169,10 +170,9 @@
 
     #stage {
       position: fixed;
-      left: 0;
-      right: 0;
-      top: 55%;
-      height: 0;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
       display: none
     }
 
@@ -180,16 +180,21 @@
       display: block
     }
 
+    :root {
+      --word-size: min(21vh, 14vw);
+      --camera-x: 0px
+    }
+
     .w {
       position: absolute;
-      left: 50%;
-      top: 0;
+      left: calc(50% + var(--camera-x));
+      top: 56%;
       white-space: nowrap;
       font-weight: 900;
       letter-spacing: -.03em;
-      font-size: 12vmin;
-      text-shadow: 0 0 .3em rgba(255, 255, 255, .6);
-      will-change: transform, filter, opacity;
+      font-size: var(--word-size);
+      text-shadow: 0 0 .25em rgba(255, 255, 255, .25);
+      will-change: transform, opacity;
       pointer-events: none
     }
 
@@ -670,21 +675,62 @@
     const $ = s => document.querySelector(s), pad = n => String(n).padStart(2, '0');
     const REDIR = location.origin + location.pathname;
     const S = { tr: null, words: [], pos: 0, t0: 0, playing: false, wi: -2, pulse: 0, ctl: null, timers: [], rgb: [255, 255, 255] };
-    const nowT = () => S.pos + (S.playing ? (performance.now() - S.t0) / 1000 : 0);
-    const setPos = (p, pl) => { S.pos = p; S.t0 = performance.now(); S.playing = pl };
+    const nowT = () => S.pos + (S.playing ? (performance.now() - S.t0) / 1000 * (S.rate || 1) : 0);
+    const setPos = (p, pl) => { S.pos = p; S.t0 = performance.now(); S.playing = pl; S.rate = 1 };
+    let CAL = +localStorage.ly_cal || 0; const lyT = () => nowT() + CAL;
     const msg = (t, ok) => { const m = $('#msg'); m.textContent = t || ''; m.classList.toggle('ok', !!ok) };
     const SP_ID = '8529ae1fc609407191ebf5be58742baa';
     $('#ruri').textContent = REDIR; $('#spid').value = localStorage.sp_id || SP_ID; $('#amtok').value = localStorage.am_t || '';
 
     /* ---------- lyrics ---------- */
     function parseLRC(t) { const o = []; for (const l of t.split('\n')) { const tags = [...l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)], txt = l.replace(/\[\d+:\d+(?:\.\d+)?\]/g, '').trim(); if (tags.length && txt) tags.forEach(m => o.push({ t: +m[1] * 60 + +m[2], s: txt })) } return o.sort((a, b) => a.t - b.t) }
-    function build(lines, dur) { const w = []; lines.forEach((l, i) => { const nxt = lines[i + 1] ? lines[i + 1].t : (dur || l.t + 5), gap = Math.max(.3, nxt - l.t), ws = l.s.split(/\s+/), span = Math.min(gap * .94, Math.max(2.2, ws.length * 1.15)), tot = ws.reduce((a, x) => a + x.length + 2, 0); let t = l.t; ws.forEach(x => { const d = span * (x.length + 2) / tot; w.push({ t, d, w: x }); t += d }) }); return w }
+    const syl = x => {
+      const s = x.toLowerCase().replace(/[^a-z\u00c0-\u1fff\u2e80-\uffff']/g, '');
+      if (!s) return .5;
+      if (!/[a-z]/.test(s)) return Math.max(1, Math.round(s.length / 2));
+      let n = (s.match(/[aeiouy]+/g) || []).length;
+      if (n > 1 && /[^aeiouyl]e$/.test(s)) n--;
+      return Math.max(1, n)
+    };
+    const wgt = (x, last) => syl(x) + .3 + (/[,;:\u2014]$/.test(x) ? .5 : 0) + (last ? .6 : 0);
+
+    function build(lines, dur) {
+      const BR = .12, n = lines.length, sum = a => a.reduce((p, c) => p + c, 0);
+      const toks = lines.map(l => l.s.split(/\s+/).filter(Boolean));
+      const wt = toks.map(ws => ws.map((x, k) => wgt(x, k === ws.length - 1)));
+      const rates = [];
+      for (let i = 0; i < n - 1; i++) {
+        const g = lines[i + 1].t - lines[i].t;
+        if (g > .6 && g < 6 && wt[i].length) rates.push(sum(wt[i]) / (g - BR))
+      }
+      rates.sort((a, b) => a - b);
+      const rate = clamp(rates.length >= 4 ? rates[Math.floor(rates.length * .7)] : 4, 2, 9);
+      const out = [];
+      lines.forEach((l, i) => {
+        const ws = toks[i]; if (!ws.length) return;
+        const nxt = lines[i + 1] ? lines[i + 1].t : (dur && dur > l.t ? dur : l.t + 5),
+          gap = Math.max(.3, nxt - l.t), room = Math.max(.25, gap - BR),
+          W = sum(wt[i]), need = W / rate,
+          span = need >= room * .8 ? room : Math.min(room, need * 1.15);
+        let t = l.t;
+        ws.forEach((x, k) => {
+          const d = Math.max(.1, span * wt[i][k] / W);
+          out.push({ t, d, w: x, ln: i, last: k === ws.length - 1 });
+          t += d
+        })
+      });
+      return out
+    }
     async function getLyrics(t) {
       const q = new URLSearchParams({ track_name: t.title, artist_name: t.artist, album_name: t.album || '', duration: Math.round(t.dur || 0) });
       let r = await fetch('https://lrclib.net/api/get?' + q);
       if (r.ok) { const j = await r.json(); if (j.syncedLyrics) return parseLRC(j.syncedLyrics) }
       r = await fetch('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: t.title, artist_name: t.artist }));
-      if (!r.ok) return []; const j = (await r.json()).find(x => x.syncedLyrics); return j ? parseLRC(j.syncedLyrics) : []
+      if (!r.ok) return [];
+      const c = (await r.json()).filter(x => x.syncedLyrics), dd = x => Math.abs((x.duration || 0) - (t.dur || 0));
+      if (!c.length) return [];
+      c.sort((a, b) => dd(a) - dd(b));
+      return !t.dur || dd(c[0]) <= 6 ? parseLRC(c[0].syncedLyrics) : []
     }
     function tintFromArt(url) {
       const root = document.documentElement.style;
@@ -706,48 +752,134 @@
           S.rgb = [Math.min(255, Math.round(r * 1.25 + 45)), Math.min(255, Math.round(gr * 1.25 + 45)), Math.min(255, Math.round(b * 1.25 + 45))];
           root.setProperty('--cg1', `rgba(${r},${gr},${b},.28)`);
           root.setProperty('--cg2', `rgba(${Math.round(r * .55)},${Math.round(gr * .55)},${Math.round(b * .55)},.42)`);
-          if (LOW && setMeltTex(im)) $('#bg').classList.add('gl');
+          if (setMeltTex(im)) $('#bg').classList.add('gl');
         } catch (e) { }
       };
       $('#bg').classList.remove('gl');
       im.src = url
     }
     async function load(t) {
-      S.tr = t; S.words = []; S.wi = -2; $('#stage').innerHTML = ''; $('#ttl').textContent = t.title; $('#artist').textContent = t.artist; $('#ct').textContent = t.title; $('#ca').textContent = t.artist;
+      S.tr = t; S.words = []; S.wi = -2; $('#stage').replaceChildren(); POOL.clear(); $('#ttl').textContent = t.title; $('#artist').textContent = t.artist; $('#ct').textContent = t.title; $('#ca').textContent = t.artist;
       $('#art').src = t.art; document.documentElement.style.setProperty('--a', `url("${t.art}")`); tintFromArt(t.art);
       const lines = t.lines || await getLyrics(t).catch(() => []); if (S.tr === t) S.words = build(lines, t.dur)
     }
 
     /* ---------- render loop ---------- */
-    function idx(t) { const W = S.words; let a = 0, b = W.length - 1, r = -1; while (a <= b) { const m = (a + b) >> 1; if (W[m].t <= t) { r = m; a = m + 1 } else b = m - 1 } return r >= 0 && t - W[r].t > Math.max(2.5, (W[r].d || 1) * 3) ? -1 : r }
-    const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), POOL = new Map(), R = (a, b) => a + Math.random() * (b - a);
-    /* each word gets its own random curved flight (start spot, wave size/speed, exit direction); it lives until the word after next begins */
-    function newPath() {
-      const up = Math.random() < .25, th = R(.15, .85) * Math.PI * (up ? -1 : 1);
-      return { bx: R(-9, 9), by: R(-4, 4), A: R(3, 10), f: R(.4, 1.5), ph: R(0, 6.283), Ay: R(1, 4.5), fy: R(.5, 1.7), py: R(0, 6.283), cx: Math.cos(th) * R(8, 14), cy: Math.sin(th) * R(8, 14) }
+    function rawIdx(t) {
+      const W = S.words; let a = 0, b = W.length - 1, r = -1;
+      while (a <= b) { const m = (a + b) >> 1; if (W[m].t <= t) { r = m; a = m + 1 } else b = m - 1 }
+      return r
     }
+    function idx(t) {
+      const r = rawIdx(t);
+      return r >= 0 && t - S.words[r].t > Math.max(2.5, S.words[r].d * 3) ? -1 : r
+    }
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), POOL = new Map(), R = (a, b) => a + Math.random() * (b - a);
     const LOW = /Android|TV|SmartTV|Web0S|Tizen/i.test(navigator.userAgent);
     if (LOW) document.body.classList.add('low');
-    function render(t, i) {
-      const st = $('#stage'), W = S.words, keep = new Set();
-      for (let j = Math.max(0, i - 5); j <= i && j >= 0; j++) {
-        const L = clamp((W[j].d || .8) * 2.1, .75, 3.2), u = (t - W[j].t) / L; if (u < 0 || u >= 1) continue; keep.add(j);
-        let e = POOL.get(j); if (!e) { e = document.createElement('span'); e.className = 'w'; e.textContent = W[j].w; st.appendChild(e); POOL.set(j, e) }
-        const dir = j % 2 === 0 ? -1 : 1,
-          s = .52 * Math.pow(16, u),
-          X = dir * (4 + Math.pow(u, 1.05) * 36),
-          Y = dir * 5.5 * Math.sin(Math.min(1, u / .5) * 1.571) + Math.sin(u * Math.PI * 1.15) * 2.2 - Math.pow(u, 2.2) * 3.5,
-          inT = Math.min(.12, .05 / L),
-          o = Math.min(1, u / inT) * (u > .68 ? (1 - u) / .32 : 1),
-          bl = LOW ? 0 : (1 - Math.min(1, u / inT)) * .2 + Math.max(0, u - .62) * 1.3;
-        e.style.transform = `translate3d(-50%,-50%,0) translate3d(${X}vmin,${Y}vmin,0) scale(${s})`;
-        e.style.opacity = o; if (!LOW) e.style.filter = bl > .04 ? `blur(${bl.toFixed(2)}vmin)` : 'none'; e.style.zIndex = j
+    const SLOTS = [
+      { x: .43, y: 0, scale: 1, opacity: 1 },
+      { x: .32, y: -.60, scale: .55, opacity: .83 },
+      { x: .22, y: -.91, scale: .38, opacity: .59 },
+      { x: .13, y: -1.05, scale: .27, opacity: .35 },
+      { x: 0, y: -1.09, scale: .19, opacity: 0 }
+    ];
+    const ENTER_TIME = .35, EXIT_TIME = .14, CAMERA_PAN = .065;
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = t => t * t * (3 - 2 * t);
+
+    function wordExitTime(words, j) {
+      const word = words[j], next = words[j + 1];
+      if (!next) {
+        const trackEnd = S.tr?.dur || Infinity;
+        return Math.min(word.t + word.d, Math.max(word.t + word.d / 2, trackEnd - EXIT_TIME))
       }
-      for (const [j, e] of POOL) if (!keep.has(j)) { e.remove(); POOL.delete(j) }
+      return Math.min(next.t, word.t + Math.max(2.8, word.d * 3.5))
     }
-    const cv = $('#fx'), cx = cv.getContext('2d'); let P = [], EP = 1, eOff = 0, eVel = .35, eLast = performance.now(), nextSpk = 0;
+
+    function render(t) {
+      const stage = $('#stage'), words = S.words, keep = new Set();
+      const current = rawIdx(t);
+      function getWord(j) {
+        keep.add(j);
+        let word = POOL.get(j);
+        if (!word) {
+          word = document.createElement('span');
+          word.className = 'w';
+          word.textContent = words[j].w;
+          stage.appendChild(word);
+          POOL.set(j, word)
+        }
+        return word
+      }
+
+      const first = words[0];
+      let camera = 0;
+      if (current >= 0) {
+        const side = current % 2 === 0 ? -1 : 1;
+        const end = wordExitTime(words, current);
+        const duration = Math.min(.34, end - words[current].t);
+        const follow = smoothstep(clamp((t - words[current].t) / duration, 0, 1));
+        const previous = current > 0 ? side * CAMERA_PAN * (1 - smoothstep(clamp(
+          (words[current].t - wordExitTime(words, current - 1)) / EXIT_TIME, 0, 1))) : 0;
+        const release = smoothstep(clamp((t - end) / EXIT_TIME, 0, 1));
+        camera = lerp(previous, -side * CAMERA_PAN, follow) * (1 - release)
+      }
+      stage.style.setProperty('--camera-x', `calc(var(--word-size) * ${camera})`);
+      if (first && (current < 0 ? t >= first.t - ENTER_TIME : t < wordExitTime(words, current))) {
+        const k = Math.max(0, current);
+        const fade = smoothstep(clamp((t - first.t + ENTER_TIME) / ENTER_TIME, 0, 1));
+        let advance = 1;
+        if (k > 0 && wordExitTime(words, k - 1) === words[k].t) {
+          const duration = Math.min(.32, wordExitTime(words, k) - words[k].t);
+          advance = smoothstep(clamp((t - words[k].t) / duration, 0, 1))
+        }
+        for (let slot = 0; slot < SLOTS.length - 1 && k + slot < words.length; slot++) {
+          const j = k + slot, word = getWord(j);
+          const from = SLOTS[slot + 1], to = SLOTS[slot], side = j % 2 === 0 ? -1 : 1;
+          const x = side * lerp(from.x, to.x, advance), y = lerp(from.y, to.y, advance);
+          const end = wordExitTime(words, j);
+          const dipTime = Math.min(.15, end - words[j].t);
+          const dip = slot === 0 ? .18 * smoothstep(clamp((t - end + dipTime) / dipTime, 0, 1)) : 0;
+          const scale = lerp(from.scale, to.scale, advance);
+          word.style.filter = '';
+          word.style.textShadow = '';
+          word.style.transform = `translate3d(calc(-50% + ${x}em), calc(-50% + ${y + dip}em), 0) scale(${scale})`;
+          word.style.opacity = fade * lerp(from.opacity, to.opacity, advance);
+          word.style.zIndex = 10 - slot
+        }
+      }
+
+      for (let j = current; j >= 0; j--) {
+        const age = t - wordExitTime(words, j);
+        if (age < 0) continue;
+        const remaining = (S.tr?.dur || Infinity) - wordExitTime(words, j);
+        const duration = Math.min(EXIT_TIME, Math.max(.001, remaining));
+        if (age >= EXIT_TIME) break;
+        if (age >= duration) continue;
+        const side = j % 2 === 0 ? -1 : 1;
+        const progress = age / duration;
+        const travel = progress * (.4 + .6 * progress);
+        const x = side * SLOTS[0].x;
+        const word = getWord(j);
+        // Cover the remaining viewport height plus one word height to clear the bottom clip.
+        word.style.transform = `translate3d(calc(-50% + ${x}em + ${side * 34 * travel}vw), calc(${-50 + 110 * travel}% + .18em + ${44 * travel}vh), 0) scale(${1 + .18 * travel})`;
+        word.style.opacity = 1;
+        word.style.filter = `blur(${.045 * progress}em)`;
+        word.style.textShadow = `${-side * .12 * progress}em ${-.18 * progress}em .07em rgb(255 255 255 / ${.5 * progress}), ${-side * .22 * progress}em ${-.32 * progress}em .11em rgb(255 255 255 / ${.25 * progress})`;
+        word.style.zIndex = 20
+      }
+
+      for (const [j, word] of POOL) {
+        if (!keep.has(j)) {
+          word.remove();
+          POOL.delete(j)
+        }
+      }
+    }
+    const cv = $('#fx'), cx = cv.getContext('2d'); let P = [], FM = [], EP = 1, eOff = 0, eVel = .35, eLast = performance.now(), nextSpk = 0, nextFume = performance.now() + 1500;
     const sz = () => {
-      const sc = LOW ? .5 : 1;
+      const sc = LOW ? .75 : Math.min(devicePixelRatio || 1, 2);
       cv.width = Math.round(innerWidth * sc); cv.height = Math.round(innerHeight * sc);
       document.documentElement.style.setProperty('--P', Math.min(innerWidth, innerHeight) + 'px');
       EP = 2 * (innerWidth + innerHeight);
@@ -761,28 +893,89 @@
       if (s <= 2 * W + H) return [W - (s - W - H), H];
       return [0, H - (s - 2 * W - H)]
     }
-    function drawEdge(off, lit, al) {
-      const W = cv.width, H = cv.height, sc = LOW ? .5 : 1, P = 2 * (W + H), [r, g, b] = S.rgb;
-      const head = -off * sc, len = lit * sc, dir = eVel >= 0 ? 1 : -1, N = 18, corners = [0, W, W + H, 2 * W + H, P];
-      cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
-      for (let k = 0; k < N; k++) {
-        const u = k / (N - 1), f = u * u, s0 = head - dir * len * (1 - k / N), s1 = head - dir * len * (1 - (k + 1) / N);
-        const a = ptAt(s0, W, H), c = ptAt(s1, W, H), m0 = ((s0 % P) + P) % P, m1 = ((s1 % P) + P) % P;
-        cx.lineWidth = (.8 + 16 * f) * sc;
-        cx.strokeStyle = `rgba(${r},${g},${b},${(.24 * f * al).toFixed(3)})`;
-        cx.beginPath(); cx.moveTo(a[0], a[1]);
-        for (const cr of corners) if ((dir > 0 && m0 < cr && m1 > cr) || (dir < 0 && m1 < cr && m0 > cr)) { const cp = ptAt(cr, W, H); cx.lineTo(cp[0], cp[1]) }
-        if (dir > 0 ? m0 > m1 : m1 > m0) cx.lineTo(0, 0);
-        cx.lineTo(c[0], c[1]); cx.stroke();
-        cx.lineWidth = (.8 + 8.5 * f) * sc;
-        cx.strokeStyle = `rgba(${r},${g},${b},${(.92 * f * al).toFixed(3)})`;
-        cx.stroke()
+    function drawEdge(off, al) {
+      const W = cv.width, H = cv.height, sc = LOW ? .5 : 1;
+      const [x, y] = ptAt(-off * sc, W, H);
+      const angle = Math.atan2(y - H / 2, x - W / 2);
+      const glow = cx.createConicGradient(angle, W / 2, H / 2);
+      const [r, g, b] = S.rgb;
+      for (const [stop, strength] of [[0, 1], [.035, .48], [.12, 0], [.52, 0], [.78, .16], [.94, .72], [1, 1]]) {
+        glow.addColorStop(stop, `rgba(${r},${g},${b},${strength * al})`)
       }
+      cx.save();
+      cx.beginPath();
+      cx.rect(1, 1, W - 2, H - 2);
+      cx.lineJoin = 'miter';
+      cx.strokeStyle = glow;
+      cx.filter = `blur(${12 * sc}px)`;
+      cx.lineWidth = 34 * sc;
+      cx.stroke();
+      cx.filter = 'none';
+      cx.lineWidth = 14 * sc;
+      cx.stroke();
       cx.restore()
     }
-    function fx(off, lit, al) {
+    function spawnFume() {
+      const W = cv.width, H = cv.height, size = Math.min(W, H);
+      const edge = Math.floor(R(0, 4));
+      const x = edge === 1 ? W : edge === 3 ? 0 : R(.1, .9) * W;
+      const y = edge === 0 ? 0 : edge === 2 ? H : R(.15, .85) * H;
+      const count = Math.floor(R(3, 9));
+      const knots = Array.from({ length: count }, (_, i) => ({
+        along: (i + R(.12, .88)) / count,
+        across: R(-1, 1),
+        sway: R(.12, .55),
+        phase: R(0, Math.PI * 2)
+      }));
+      FM.push({
+        x, y, angle: Math.atan2(H / 2 - y, W / 2 - x) + R(-.65, .65),
+        length: size * R(.12, .29), curl: size * R(.012, .045), knots,
+        drift: R(2, 6), smokeOffset: R(-2.5, 2.5), smokeWidth: R(3, 7),
+        born: performance.now(), duration: R(3800, 5600)
+      })
+    }
+    function fx(off, al) {
       cx.clearRect(0, 0, cv.width, cv.height);
-      drawEdge(off, lit, al);
+      const now = performance.now(), [r, g, b] = S.rgb;
+      FM = FM.filter(f => now < f.born + f.duration);
+      for (const f of FM) {
+        const age = (now - f.born) / f.duration;
+        const length = f.length * (.65 + age * .35);
+        const sc = cv.width / innerWidth;
+        cx.save();
+        cx.translate(f.x, f.y);
+        cx.rotate(f.angle);
+        cx.translate(f.length * age * .8, 0);
+        const ink = cx.createLinearGradient(0, 0, length, 0);
+        ink.addColorStop(0, `rgba(${r},${g},${b},0)`);
+        ink.addColorStop(.48, `rgba(${r},${g},${b},.55)`);
+        ink.addColorStop(1, `rgba(${r},${g},${b},0)`);
+        cx.strokeStyle = ink;
+        const path = new Path2D();
+        path.moveTo(0, 0);
+        let prevX = 0, prevY = 0;
+        for (const knot of f.knots) {
+          const x = knot.along * length;
+          const y = f.curl * (knot.across + knot.sway * Math.sin(age * f.drift + knot.phase));
+          path.quadraticCurveTo(prevX, prevY, (prevX + x) / 2, (prevY + y) / 2);
+          prevX = x;
+          prevY = y
+        }
+        path.quadraticCurveTo(prevX, prevY, length, 0);
+        const opacity = Math.sin(Math.PI * age);
+        cx.save();
+        cx.translate(0, f.smokeOffset * sc);
+        cx.globalAlpha = .24 * opacity;
+        cx.filter = `blur(${2 * sc}px)`;
+        cx.lineWidth = f.smokeWidth * sc;
+        cx.stroke(path);
+        cx.restore();
+        cx.globalAlpha = opacity;
+        cx.lineWidth = .85 * sc;
+        cx.stroke(path);
+        cx.restore()
+      }
+      drawEdge(off, al);
       P = P.filter(p => p.l > 0);
       for (const p of P) {
         p.a += p.da; const dx = Math.cos(p.a) * p.v, dy = Math.sin(p.a) * p.v, a2 = (p.l * (.45 + .45 * Math.sin(p.l * 18 + p.ph))).toFixed(3);
@@ -794,15 +987,17 @@
       }
     }
     function tick() {
-      const n = performance.now(), dt = Math.min(50, n - eLast); eLast = n; const t = nowT(), i = S.words.length ? idx(t) : -1;
-      if (i !== S.wi) { S.wi = i; if (i >= 0) { S.pulse = 1; eVel = (Math.random() < .25 ? -1 : 1) * R(1.6, 3.2); if (!LOW) $('#stage').animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' }) } }
+      const n = performance.now(), dt = Math.min(50, n - eLast); eLast = n; const t = lyT(), i = S.words.length ? idx(t) : -1;
+      if (i !== S.wi) { S.wi = i; if (i >= 0) { S.pulse = 1; eVel = (Math.random() < .2 ? -1 : 1) * R(2.8, 5.2) } }
       if (S.playing && n >= nextSpk) { burst(); nextSpk = n + R(LOW ? 90 : 45, LOW ? 550 : 420) }
-      render(t, i);
+      if (n >= nextFume) { spawnFume(); nextFume = n + R(2200, 7500) }
+      render(t);
       document.body.classList.toggle('lyr', S.playing && S.words.length > 0);
       document.body.classList.toggle('has-tr', !!S.tr);
-      S.pulse *= .92; eVel += (.35 - eVel) * .06; eOff = (eOff - dt * eVel) % EP;
-      const lit = EP * (.45 + .42 * S.pulse), al = .55 + .45 * S.pulse;
-      fx(eOff, lit, al);
+      S.pulse *= .92; eVel += (.85 + 2.4 * S.pulse - eVel) * (1 - Math.exp(-dt / 140)); eOff = (eOff - dt * eVel) % EP;
+      const al = .76 + .18 * S.pulse;
+      fx(eOff, al);
+      meltStep();
       uiTick(t);
       requestAnimationFrame(tick)
     }
@@ -812,19 +1007,19 @@
     function uiTick(t) {
       const d = S.tr && S.tr.dur || 0, c = Math.min(t, d || t);
       $('#te').textContent = fmt(c); $('#tr').textContent = d ? '-' + fmt(d - c) : ''; $('#sk i').style.width = d ? Math.min(100, c / d * 100) + '%' : '0';
-      document.body.classList.toggle('paused', !S.playing); meltStep()
+      document.body.classList.toggle('paused', !S.playing)
     }
 
     /* ---------- slow path-based "melt" brush distortion (SVG on desktop, fast WebGL on TV) ---------- */
     const MQ = matchMedia('(prefers-reduced-motion: reduce)'), B2M = $('#bg .b2m'); let mLast = 0;
-    const MCV = $('#mc'), GL = LOW && (MCV.getContext('webgl', { alpha: true }) || MCV.getContext('experimental-webgl', { alpha: true }));
+    const MCV = $('#mc'), GL = MCV.getContext('webgl', { alpha: true }) || MCV.getContext('experimental-webgl', { alpha: true });
     let glP = null, glTex = null, glReady = false;
     if (GL) {
-      MCV.width = MCV.height = 320;
+      MCV.width = MCV.height = LOW ? 640 : 720;
       const sh = (tp, sr) => { const s = GL.createShader(tp); GL.shaderSource(s, sr); GL.compileShader(s); return s };
       glP = GL.createProgram();
       GL.attachShader(glP, sh(GL.VERTEX_SHADER, 'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}'));
-      GL.attachShader(glP, sh(GL.FRAGMENT_SHADER, 'precision mediump float;uniform sampler2D u_tex;uniform float u_t;uniform vec2 p0,p1,p2,p3;varying vec2 v;float b(vec2 q,vec2 c){return smoothstep(.24,0.,length(q-c));}void main(){float w=max(max(b(v,p0),b(v,p1)*.85),max(b(v,p2)*.65,b(v,p3)*.45));vec2 f=vec2(sin(v.y*18.+u_t*1.4)*.045+cos(v.x*12.-u_t)*.02,cos(v.x*18.+u_t*1.1)*.045+.035);gl_FragColor=texture2D(u_tex,clamp(v+f*w,0.,1.));}'));
+      GL.attachShader(glP, sh(GL.FRAGMENT_SHADER, 'precision mediump float;uniform sampler2D u_tex;uniform float u_t;uniform vec2 p0,p1,p2,p3;varying vec2 v;float b(vec2 q,vec2 c){return smoothstep(.13,0.,length(q-c));}void main(){float w=max(max(b(v,p0),b(v,p1)*.88),max(b(v,p2)*.7,b(v,p3)*.5));vec2 f=vec2(sin(v.y*22.+u_t*1.6)*.075+cos(v.x*15.-u_t)*.03,cos(v.x*22.+u_t*1.3)*.075+.055);gl_FragColor=texture2D(u_tex,clamp(v+f*w,0.,1.));}'));
       GL.linkProgram(glP); GL.useProgram(glP);
       const buf = GL.createBuffer(); GL.bindBuffer(GL.ARRAY_BUFFER, buf);
       GL.bufferData(GL.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), GL.STATIC_DRAW);
@@ -842,7 +1037,7 @@
       if (GL) {
         if (MQ.matches || !glReady) return;
         const t = n * .00022;
-        GL.viewport(0, 0, 320, 320); GL.useProgram(glP);
+        GL.viewport(0, 0, MCV.width, MCV.height); GL.useProgram(glP);
         GL.uniform1f(GL.getUniformLocation(glP, 'u_t'), n * .001);
         for (let k = 0; k < 4; k++) {
           const tk = t - k * .15;
@@ -853,7 +1048,7 @@
       if (MQ.matches || LOW) { B2M.style.display = 'none'; return }
       B2M.style.display = '';
       if (n - mLast < (LOW ? 85 : 40)) return; mLast = n;
-      const t = n * .00022, grads = [], cnt = LOW ? 3 : 5, rad = LOW ? 20 : 18;
+      const t = n * .00022, grads = [], cnt = LOW ? 3 : 5, rad = 10;
       for (let k = 0; k < cnt; k++) {
         const tk = t - k * .15,
           px = (50 + 24 * Math.sin(tk) + 10 * Math.cos(tk * 1.73 + 1.1)).toFixed(1),
@@ -869,7 +1064,7 @@
 
     /* ---------- sources ---------- */
     const AU = new Audio(); let Q = [], qi = 0, qShuf = false;
-    function stopAll() { S.timers.forEach(clearInterval); S.timers = []; S.playing = false; S.tr = null; S.words = []; AU.pause(); AU.removeAttribute('src') }
+    function stopAll() { S.timers.forEach(clearInterval); S.timers = []; clearTimeout(spEnd); S.playing = false; S.tr = null; S.words = []; AU.pause(); AU.removeAttribute('src') }
     function hideMenu() { $('#menu').classList.add('h') }
     function demoArt() {
       const c = document.createElement('canvas'); c.width = c.height = 600; const g = c.getContext('2d'), l = g.createLinearGradient(0, 0, 600, 600);
@@ -909,28 +1104,50 @@
       } return t.at
     }
     const sp = async (p, m = 'GET') => fetch('https://api.spotify.com/v1' + p, { method: m, headers: { Authorization: 'Bearer ' + await spTok() } });
-    let spMinSkew = Infinity;
+    const SPK = { cand: null, candT: 0 }; let spEnd = 0, spLock = 0;
+    const trim = r => { S.pos = nowT(); S.t0 = performance.now(); S.rate = r };
     async function spPoll() {
       try {
-        const reqT = performance.now();
+        const t0 = performance.now();
         let r = await sp('/me/player');
         if (r.status === 403) r = await sp('/me/player/currently-playing');
+        const t1 = performance.now();
+        if (t0 < spLock) return;
         if (r.status === 204) { S.playing = false; if (!S.tr) $('#artist').textContent = 'No active playback — play a song in Spotify'; return }
         if (r.status === 401) { S.playing = false; localStorage.removeItem('sp_t'); $('#artist').textContent = 'Spotify session expired — press M to reconnect'; return }
         if (!r.ok) { S.playing = false; let em = ''; try { em = (await r.json()).error.message } catch (x) { } if (!S.tr) $('#artist').textContent = r.status === 403 ? 'Spotify 403: ' + (em || 'requires Premium or User Management email') : 'Spotify error ' + r.status + (em ? ' — ' + em : ''); return }
         const j = await r.json(); if (!j.item) return;
-        if (j.is_playing && !S.playing) fetch('/__wake').catch(() => { });
-        const rtt = (performance.now() - reqT) / 2000;
-        let stale = 0;
-        if (j.timestamp) { const d = Date.now() - j.timestamp; if (d < spMinSkew) spMinSkew = d; stale = clamp((d - spMinSkew) / 1000, 0, 1.5) }
-        const p = j.progress_ms / 1000 + (j.is_playing ? rtt + stale : 0);
-        if (j.is_playing !== S.playing || Math.abs(nowT() - p) > .22 || !S.tr || S.tr.id !== j.item.id) setPos(p, j.is_playing);
-        if (!S.tr || S.tr.id !== j.item.id) load({ id: j.item.id, title: j.item.name, artist: j.item.artists[0].name, album: j.item.album.name, dur: j.item.duration_ms / 1000, art: j.item.album.images[0].url })
+        const playing = !!j.is_playing;
+        if (playing && !S.playing) fetch('/__wake').catch(() => { });
+        const p = j.progress_ms / 1000 + (playing ? Math.min(.25, (t1 - t0) / 2000) : 0);
+        const fresh = !S.tr || S.tr.id !== j.item.id;
+        if (fresh || playing !== S.playing) { SPK.cand = null; setPos(p, playing) }
+        else if (!playing) { if (Math.abs(p - S.pos) > .05) setPos(p, false) }
+        else {
+          const e = p - nowT(), ae = Math.abs(e);
+          if (ae > .35) {
+            const agree = SPK.cand !== null && Math.abs(p - (SPK.cand + (t1 - SPK.candT) / 1000)) < .3;
+            if (ae > 1.5 && !agree) { SPK.cand = p; SPK.candT = t1 }
+            else { setPos(p, true); SPK.cand = null }
+          } else {
+            SPK.cand = null;
+            trim(ae > .04 ? 1 + clamp(e / 2, -.06, .06) : 1)
+          }
+        }
+        if (fresh) load({ id: j.item.id, title: j.item.name, artist: j.item.artists[0].name, album: j.item.album.name, dur: j.item.duration_ms / 1000, art: j.item.album.images[0].url });
+        clearTimeout(spEnd);
+        if (playing) { const left = j.item.duration_ms / 1000 - nowT(); if (left > .3 && left < 40) spEnd = setTimeout(spPoll, left * 1000 + 150) }
       } catch (e) { if (!S.tr) $('#artist').textContent = 'Spotify error: ' + (e.message || e) }
     }
     function startSp() {
-      stopAll(); hideMenu(); $('#ttl').textContent = 'Spotify Connected'; $('#artist').textContent = 'Waiting for playback in Spotify…'; S.timers.push(setInterval(spPoll, 2000)); spPoll();
-      S.ctl = { toggle: () => sp(S.playing ? '/me/player/pause' : '/me/player/play', 'PUT').then(spPoll), next: () => sp('/me/player/next', 'POST').then(() => setTimeout(spPoll, 500)), prev: () => sp('/me/player/previous', 'POST').then(() => setTimeout(spPoll, 500)), seek: v => sp('/me/player/seek?position_ms=' + Math.round(v * 1000), 'PUT').then(spPoll), shuffle: on => sp('/me/player/shuffle?state=' + on, 'PUT') }
+      stopAll(); hideMenu(); $('#ttl').textContent = 'Spotify Connected'; $('#artist').textContent = 'Waiting for playback in Spotify…'; S.timers.push(setInterval(spPoll, 1500)); spPoll();
+      S.ctl = {
+        toggle: () => { const nxt = !S.playing; setPos(nowT(), nxt); spLock = performance.now() + 1800; sp(nxt ? '/me/player/play' : '/me/player/pause', 'PUT').then(() => setTimeout(spPoll, 600)) },
+        next: () => { spLock = performance.now() + 900; sp('/me/player/next', 'POST').then(() => setTimeout(spPoll, 450)) },
+        prev: () => { spLock = performance.now() + 900; sp('/me/player/previous', 'POST').then(() => setTimeout(spPoll, 450)) },
+        seek: v => { setPos(v, S.playing); spLock = performance.now() + 1800; sp('/me/player/seek?position_ms=' + Math.round(v * 1000), 'PUT').then(() => setTimeout(spPoll, 600)) },
+        shuffle: on => sp('/me/player/shuffle?state=' + on, 'PUT')
+      }
     }
 
     /* Apple Music (MusicKit JS v3, needs your own developer token). Plays inside the app. */
@@ -1016,12 +1233,13 @@
     $('#sk').addEventListener('click', e => { const r = e.currentTarget.getBoundingClientRect(); if (S.tr && S.tr.dur && S.ctl && S.ctl.seek) S.ctl.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * S.tr.dur) });
     /* controls are hidden: they appear on hover (bottom-centre zone), on a key press, or on a tap, then fade */
     let hid; const peek = (ms = 3500) => { $('#ctl').classList.add('show'); clearTimeout(hid); if (ms) hid = setTimeout(() => $('#ctl').classList.remove('show'), ms) };
-    addEventListener('dblclick', e => { if (!e.target.closest('#ctl,#menu')) fetch('/__min').catch(() => {}) });
+    addEventListener('dblclick', e => { if (!e.target.closest('#ctl,#menu')) fetch('/__min').catch(() => { }) });
     addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.target.closest('#ctl,#menu,#hot')) return; $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : peek() });
     document.addEventListener('backbutton', e => { e.preventDefault(); menu() });
     addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT') return; const k = e.key, open = !$('#menu').classList.contains('h');
       if (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'm' || k === 'ContextMenu' || k === 'Menu') { menu(); e.preventDefault(); return }
+      if (k === '[' || k === ']') { CAL += k === ']' ? .05 : -.05; localStorage.ly_cal = CAL; peek(); return }
       if (open) return;
       if (k === 'Enter' && e.target === document.body) { $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : (peek(4500), $('#bt').focus()); e.preventDefault(); return }
       if (k === 'c') { $('#ctl').classList.contains('show') ? ($('#ctl').classList.remove('show'), clearTimeout(hid)) : peek(0); return }
